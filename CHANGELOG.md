@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/Elijah-Dangerfield/Sodogku/compare/v0.4.0...v0.4.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* enforce campaign access and consume level advancement once ([2b3590a](https://github.com/Elijah-Dangerfield/Sodogku/commit/2b3590ae99ae3cf3ac4151d42a85c880a2bf19b0))
+
 ## [0.4.0](https://github.com/Elijah-Dangerfield/Sodogku/compare/v0.3.0...v0.4.0) (2026-09-28)
 
 
