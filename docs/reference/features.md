@@ -20,17 +20,18 @@ paths appear only where naming one is the clearest way to say what happens.
 | **Genre** | Logic puzzle, single player, offline |
 | **Platforms** | iOS and Android from one Kotlin Multiplatform codebase |
 | **Content** | 1,000 hand-verified campaign levels, plus a 730-board daily pool (two years) |
-| **Progression** | Campaign ladder, daily challenge, two streak systems, 73 achievements |
-| **Monetization** | Rewarded ads only, plus one non-consumable "Pro" unlock |
+| **Progression** | Campaign ladder, daily challenge, two streak systems, 74 achievements (checked 2026-12-16) |
+| **Monetization** | Rewarded ads, gated between-level interstitials, and one non-consumable "Pro" unlock |
 | **Accounts** | None. Progress is device-local by design |
 | **Live-ops** | 62 remote config keys, an admin console, kill switches, force-update and maintenance gates |
 | **Not built** | Sound, cosmetics, sharing, cloud save, push notifications |
 
-**Two things a buyer should know up front.** Remote config is fully built on both ends and
-**cannot currently reach a shipped build**, because the client's server base URL is empty;
-it is a one-line fix and until then every key resolves to its compiled default. And the ad
-units are Google's published test IDs, so the app earns nothing until real AdMob IDs are
-filled in. Both are tracked in `docs/todos.md`.
+**A publisher should know up front:** remote config is built on both ends but
+**cannot currently reach a shipped build**, because the client's server base URL is empty.
+Until an origin is configured, every key resolves to its compiled default. This is tracked
+in `docs/todos.md` as SD-131. Ad units are already configured for both platforms: `AdUnits`
+selects live units for the store channel and test units otherwise (checked 2026-12-16).
+That configuration does not establish actual ad fill or revenue.
 
 ## The board
 
@@ -320,7 +321,7 @@ and not built. All three are tracked in `docs/todos.md`.
 
 ## Achievements
 
-**73 badges across 9 shelves**, all local.
+**74 badges across 9 shelves**, all local (checked 2026-12-16).
 
 | Shelf | n | What is on it |
 |---|---|---|
@@ -483,8 +484,9 @@ a global switch, a per-placement map (the interstitial is in it as `level_comple
 `ads.interstitialEveryLevels`, where zero turns the floor off.
 
 **Ad unit IDs are in the binary, never in config**, because a config outage that blanked
-them would take ads and purchases down together. **The app currently ships Google's
-published test IDs**, so it earns nothing until real ones are filled in.
+them would take ads and purchases down together. `AdUnits` selects configured live units
+for the store release channel and Google's published test units for development and beta
+builds. A missing live unit falls back to its test unit.
 
 **Never on the board.** No banner over a grid whose squares are already under 44pt.
 
@@ -900,7 +902,7 @@ Not oversights. Each of these was decided, and most of them were built and then 
   event and the strings are all gone.
 - **No give-up on the daily.** It spent the day, ended the streak, could not afterwards be
   frozen or restored, and the player got nothing back for any of it.
-- **No interstitials, no banners, no app-open ads.**
+- **No banners or app-open ads.** Gated interstitials can appear between campaign levels.
 - **No free first mistake.**
 - **No progressive disclosure on the level list.** Every level is visible, locked or not.
 - **No sound.** There is no audio anywhere: no clips, no player, no toggle.
@@ -908,7 +910,7 @@ Not oversights. Each of these was decided, and most of them were built and then 
 - **No cosmetics economy or dog skins.**
 - **No leaderboard on Android today**, because the Play Console board IDs do not exist yet.
   The code is there and inert.
-- **No mirrored platform achievements.** It would be 73 console forms and 73 images the
+- **No mirrored platform achievements.** It would be 74 console forms and 74 images the
   game does not have, and they cannot be taken back.
 - **No in-app analytics opt-out**, and no way to request deletion in the app.
 - **No A/B testing framework.** What exists is a deterministic rollout percentage, which is

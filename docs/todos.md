@@ -914,3 +914,56 @@ worth attempting: the subjects are deliberately written for the other audience.
 TestFlight, which is right for testers and would be wrong on the store. Apple
 skips release notes entirely on a first version, which is why this only bit
 Android first.
+
+
+---
+
+## SD-158 [P2] - Prepare a Sodogku publishing submission package
+
+**Ask:** The owner wants to retain ownership and have a publisher fund and run
+marketing, while the owner handles occasional app updates. Prepare the material
+for an initial partner conversation. Do not submit forms or contact anyone yet.
+
+**Done when:** A reviewable one-page overview contains the game rules, public iOS
+and Android links, monetisation, stage, studio contact and partnership ask. It
+comes with a 20 to 30 second real gameplay video, four to six current screenshots,
+and a private sheet of available install, retention and revenue exports. Every
+metric names its period, source, sample size and platform; unavailable data is
+marked unmeasured. Include a short candidate list with verified submission URLs
+and questions about funded testing, IP ownership, update workload, reporting and
+native SDK compatibility. A large pitch deck is optional, not a prerequisite.
+
+**Hints:** Both public store URLs are in the Nightjar site's src/data/apps.ts.
+Use a build containing the level-access fixes. docs/store/listing.md section 4
+explains why existing Android screenshots must be recaptured. The game is Kotlin
+Multiplatform/Compose, not Unity; confirm publisher SDK support before committing
+to integration work. Live AdMob units are already configured in AdUnits.kt; actual
+revenue has not been verified. Remote config's missing origin is SD-131. Initial
+candidates researched on 2026-12-16: TapNation, Supersonic, Homa and Voodoo. Build
+these assets together with the website task below so they are captured once.
+
+---
+
+## SD-159 [P2] - Show real gameplay on the Nightjar Sodogku page
+
+**Ask:** The owner suggested adding video, screenshots and more game information
+to the Nightjar Labs website, with Sodogku first. Prepare a preview before any
+website deployment; leave the other app pages out of this pass.
+
+**Done when:** /apps/sodogku shows real gameplay near the title and store links,
+a readable explanation of the rules, and current captures of campaign play,
+the daily challenge and a larger puzzle. A short muted clip has controls, a
+poster and a reduced-motion fallback. Free-with-ads and one-time Pro are explained
+accurately. Add a modest press/publisher contact route below the player content;
+private metrics stay private. Verify narrow and wide layouts, link destinations,
+keyboard access and media loading. Supply before/after screenshots for review.
+Do not replace or break /sodogku/privacy and /sodogku/terms.
+
+**Hints:** Website repo is the sibling ../nightjar. The current generic template
+is src/pages/apps/[slug].astro and app data is src/data/apps.ts. Live page checked
+2026-12-16: icon, tagline, platform/store links and legal links, no gameplay media.
+Reuse the submission package's captures. Existing Android marketing screenshots
+show removed UI, so recapture them. Do not generate art. Keep the established
+page URL, use the existing site's design language, and avoid a portfolio redesign.
+The homepage acquisition copy covers other apps too; make Sodogku's retained-
+ownership publishing preference clear without changing every app's positioning.
