@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.2](https://github.com/Elijah-Dangerfield/Sodogku/compare/v0.4.1...v0.4.2) (2026-12-16)
+
+
+### Bug Fixes
+
+* **ci:** archive iOS with the distribution cert instead of minting a dev cert ([c15ab31](https://github.com/Elijah-Dangerfield/Sodogku/commit/c15ab31971cafc32029b93346ffbc0cbadca0294))
+
 ## [0.4.1](https://github.com/Elijah-Dangerfield/Sodogku/compare/v0.4.0...v0.4.1) (2026-12-16)
 
 
