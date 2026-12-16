@@ -459,27 +459,11 @@ class GameViewModel(
      */
     private var tutorialEnded = false
 
-    /**
-     * Whether *this arrival* at the end of the campaign has been reported.
-     *
-     * Cleared by [startAttempt], because `game.campaign_completed` is per
-     * arrival and not once per player: the drawer draws over the ending sheet,
-     * so picking the last level again is a second genuine finish and the
-     * registry says it counts. Anything that replays a board goes through
-     * [startAttempt], so that is the one place that re-arms this.
-     *
-     * Within one arrival [nextLevel] reported unconditionally, and the Next
-     * button is what leads there. That button is not gated at all: it goes away
-     * because `campaignComplete` swaps the sheet, and `state` lags [updateState]
-     * by a dispatch, so two taps inside one frame are two actions in the channel
-     * before the ending sheet renders. Worse than the tutorial's version: a
-     * settled second `NextLevel` logged again too, since the handler reads only
-     * `state.level` and [endsTheCampaign], and neither changes.
-     *
-     * It matters because this is the only measurement of how many players ever
-     * finish the campaign, which the ending's own proposal could not answer.
-     */
-    private var campaignEndingReported = false
+    private var openingCampaignLevelId = levelId
+
+    // State propagation can lag queued taps. Consume this before any ad or disk
+    // suspension so an old Next cannot advance the board that just opened.
+    private var canAdvance = false
 
     /**
      * The level's history as it stood *before* this attempt touched it.
@@ -745,28 +729,31 @@ class GameViewModel(
 
         refreshProOffer()
 
-        // Read here and held in a field, not re-read per board: the flag is
-        // written the moment the tutorial ends, and `startAttempt` for the real
-        // level runs before that write has any chance to land.
-        tutorial.arm(
-            hasCompletedTutorial = settings?.hasCompletedTutorial == true,
-            onFirstLevel = !isDaily && levelId == LevelRecord.FIRST_LEVEL_ID,
-        )
-
         if (isDaily) {
             loadDaily()
             return
         }
-        val level = LevelPacks.campaign.byId(levelId)
-        if (level == null) {
+        val requested = LevelPacks.campaign.byId(levelId)
+        if (requested == null) {
             logger.e { "No level $levelId in the $modeName pack" }
             sendEvent(GameEvent.NavigateBack)
             return
         }
-        // The lesson happens on a board of its own, in front of the level the
-        // route asked for. Nothing is navigated: the same screen swaps the board
-        // under itself when the script ends, so a process death mid-lesson
-        // restores the route the player actually meant to be on.
+        // Validate before startAttempt writes the requested level as unlocked.
+        // Falling back also keeps a restored start destination playable.
+        val frontier = unlockedThrough()
+        val level = if (!entitlements.isPro.value && requested.id > frontier) {
+            requireNotNull(LevelPacks.campaign.byId(frontier))
+        } else {
+            requested
+        }
+        openingCampaignLevelId = level.id
+        tutorial.arm(
+            hasCompletedTutorial = settings?.hasCompletedTutorial == true,
+            onFirstLevel = level.id == LevelRecord.FIRST_LEVEL_ID,
+        )
+        // The lesson happens on its own board before the resolved campaign
+        // level. A restored route is checked again before entering the lesson.
         if (tutorial.shouldRehearse) {
             startAttempt(TutorialBoard.level, rehearsal = true)
             return
@@ -775,7 +762,7 @@ class GameViewModel(
     }
 
     /**
-     * Puts the level the route asked for on screen, now that the lesson is over.
+     * Puts the allowed campaign level on screen, now that the lesson is over.
      *
      * **No resume.** The rehearsal wrote no snapshot of its own, and whatever
      * was in the slot belongs to a board the player left before they were ever
@@ -784,9 +771,9 @@ class GameViewModel(
      */
     private suspend fun GameAction.leaveRehearsal() {
         rehearsing = false
-        val level = LevelPacks.campaign.byId(levelId)
+        val level = LevelPacks.campaign.byId(openingCampaignLevelId)
         if (level == null) {
-            logger.e { "No level $levelId to hand the tutorial back to" }
+            logger.e { "No level $openingCampaignLevelId to hand the tutorial back to" }
             sendEvent(GameEvent.NavigateBack)
             return
         }
@@ -917,6 +904,7 @@ class GameViewModel(
         rehearsal: Boolean = false,
     ) {
         rehearsing = rehearsal
+        canAdvance = false
         attemptStartedAt = clock.markNow()
         lastPlacementAt = attemptStartedAt
         // Both keyed on the attempt, and both would otherwise carry the last
@@ -928,11 +916,6 @@ class GameViewModel(
         lastTapAt = null
         stroke = null
         warnedAboutLastBone = false
-        // A board opening is the only thing that can lead to the ending again,
-        // and the drawer opens one over the ending sheet itself. Re-arming here
-        // is what keeps `game.campaign_completed` per arrival rather than per
-        // ViewModel, which is what the registry promises.
-        campaignEndingReported = false
         sniffsUsed = resume?.sniffsUsed ?: 0
         treatsUsed = resume?.treatsUsed ?: 0
         strikesThisAttempt = resume?.strikesTaken ?: 0
@@ -1960,6 +1943,7 @@ class GameViewModel(
         // is answered from the snapshot taken when the level opened.
         val reward = grantLevelReward(level, firstClear = levelNeverCleared)
 
+        canAdvance = true
         sendEvent(GameEvent.Won)
         // Captured out of the transform rather than read back afterwards, for
         // the reason `updateBoard` gives: `state` lags an update by a dispatch,
@@ -2322,6 +2306,7 @@ class GameViewModel(
                     "attempt_number" to attemptNumber,
                     "skips_left_today" to result.remainingToday,
                 )
+                canAdvance = true
                 nextLevel()
             }
             SkipResult.NoneLeft -> updateState {
@@ -2432,18 +2417,13 @@ class GameViewModel(
      */
     private suspend fun GameAction.nextLevel() {
         val current = state.level ?: return
+        if (!canAdvance) return
+        canAdvance = false
         // Clearing the last level used to close the app: `NavigateBack` pops the
         // start destination, and the start destination is the board. The last
         // thing a player who finished the campaign should get is the app
         // disappearing, so the sheet stays up and changes what it says.
         if (endsTheCampaign(current.id, isDaily)) {
-            // Everything below is already true by the time a second Next lands,
-            // so the whole branch drops rather than only the event: the ending
-            // sheet is on screen, and `campaignTotals` is a disk read for a
-            // state write that would not change anything. See
-            // [campaignEndingReported] for which door this covers.
-            if (campaignEndingReported) return
-            campaignEndingReported = true
             val totals = campaignTotals()
             logger.logEvent("game.campaign_completed", "level_id" to current.id)
             updateState {

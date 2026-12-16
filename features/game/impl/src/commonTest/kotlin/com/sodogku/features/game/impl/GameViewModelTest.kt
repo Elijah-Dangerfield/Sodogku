@@ -2798,6 +2798,136 @@ class GameViewModelTest : CoroutineTest() {
     }
 
     @Test
+    fun aLockedCampaignRouteFallsBackWithoutWideningProgress() = runUnitTest {
+        val progress = InMemoryProgress()
+        val vm = viewModel(
+            progress = progress,
+            unlockRequestedLevel = false,
+            cache = InMemoryAppCache().apply { set(AppData(hasCompletedTutorial = true)) },
+        )
+        val events = eventsOf(vm)
+        settle()
+
+        assertEquals(1, vm.state.level?.id)
+        assertEquals(1, progress.unlockedThrough())
+        assertEquals(0, progress.record(PlainLevel).attempts)
+        assertFalse(GameEvent.NavigateBack in events)
+    }
+
+    @Test
+    fun aLockedCampaignRouteUsesTheExistingFrontier() = runUnitTest {
+        val progress = InMemoryProgress().apply { grantAccess(PlainLevel - 2) }
+        val vm = viewModel(progress = progress, unlockRequestedLevel = false)
+        settle()
+
+        assertEquals(PlainLevel - 2, vm.state.level?.id)
+        assertEquals(PlainLevel - 2, progress.unlockedThrough())
+        assertEquals(0, progress.record(PlainLevel).attempts)
+    }
+
+    @Test
+    fun tutorialFromALockedRouteReturnsToTheAllowedLevel() = runUnitTest {
+        val progress = InMemoryProgress()
+        val vm = viewModel(progress = progress, unlockRequestedLevel = false)
+        settle()
+        assertEquals(TutorialBoard.level.id, vm.state.level?.id)
+        vm.takeAction(GameAction.SkipTutorial)
+        settle()
+
+        assertEquals(1, vm.state.level?.id)
+        assertEquals(1, progress.unlockedThrough())
+        assertEquals(0, progress.record(PlainLevel).attempts)
+    }
+
+    @Test
+    fun aProCampaignRouteCanOpenAnUnreachedLevel() = runUnitTest {
+        val progress = InMemoryProgress()
+        val vm = viewModel(progress = progress, unlockRequestedLevel = false, entitlements = ProEntitlements())
+        settle()
+
+        assertEquals(PlainLevel, vm.state.level?.id)
+        assertEquals(1, progress.record(PlainLevel).attempts)
+    }
+
+    @Test
+    fun anUnlockedCampaignRouteCanOpenWithoutCompletingItAgain() = runUnitTest {
+        val progress = InMemoryProgress().apply { grantAccess(PlainLevel) }
+        val vm = viewModel(progress = progress, unlockRequestedLevel = false)
+        settle()
+
+        assertEquals(PlainLevel, vm.state.level?.id)
+        assertEquals(1, progress.record(PlainLevel).attempts)
+    }
+
+    @Test
+    fun consecutiveNextActionsDoNotSkipTheNewBoard() = runUnitTest {
+        val progress = InMemoryProgress()
+        val gate = FixedAdGate(RewardOutcome.Rewarded)
+        val vm = viewModel(progress = progress, adGate = gate)
+        solveCurrent(vm)
+
+        vm.takeAction(GameAction.NextLevel)
+        vm.takeAction(GameAction.NextLevel)
+        settle()
+
+        assertEquals(PlainLevel + 1, vm.state.level?.id)
+        assertEquals(PlainLevel + 1, progress.unlockedThrough())
+        assertEquals(0, progress.record(PlainLevel + 2).attempts)
+        assertEquals(1, gate.interstitialsAsked)
+        solveCurrent(vm)
+        vm.takeAction(GameAction.NextLevel)
+        settle()
+        assertEquals(PlainLevel + 2, vm.state.level?.id)
+    }
+
+    @Test
+    fun nextQueuedDuringAnInterstitialDoesNotSkipTheNewBoard() = runUnitTest {
+        val dismissed = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var interstitials = 0
+        val gate = object : AdGate by FixedAdGate(RewardOutcome.Rewarded) {
+            override suspend fun showInterstitial(placement: AdPlacement): Boolean {
+                interstitials++
+                dismissed.await()
+                return true
+            }
+        }
+        val vm = viewModel(adGate = gate)
+        solveCurrent(vm)
+        vm.takeAction(GameAction.NextLevel)
+        assertEquals(1, interstitials)
+        vm.takeAction(GameAction.NextLevel)
+        dismissed.complete(Unit)
+        settle()
+
+        assertEquals(PlainLevel + 1, vm.state.level?.id)
+        assertEquals(1, interstitials)
+    }
+
+    @Test
+    fun anEarnedSkipAdvancesOnlyOnceEvenWithANextActionQueued() = runUnitTest {
+        val skips = FakeSkips()
+        val vm = viewModel(skips = skips, config = configOf("progression.skipAfterFailedAttempts" to 1))
+        loseCurrent(vm)
+        assertNotNull(vm.state.skip)
+        vm.takeAction(GameAction.SkipLevel)
+        vm.takeAction(GameAction.NextLevel)
+        settle()
+
+        assertEquals(listOf(PlainLevel), skips.skipped)
+        assertEquals(PlainLevel + 1, vm.state.level?.id)
+        assertEquals(GamePhase.Playing, vm.state.phase)
+    }
+
+    @Test
+    fun nextOnAnUnfinishedBoardDoesNothingEvenForPro() = runUnitTest {
+        val vm = viewModel(entitlements = ProEntitlements())
+        vm.takeAction(GameAction.NextLevel)
+        settle()
+        assertEquals(PlainLevel, vm.state.level?.id)
+        assertEquals(GamePhase.Playing, vm.state.phase)
+    }
+
+    @Test
     fun aWinOpensTheNextLevel() = runUnitTest {
         val vm = viewModel()
 
@@ -2998,13 +3128,7 @@ class GameViewModelTest : CoroutineTest() {
     @Test
     fun aSecondNextDoesNotReportASecondCampaignEnding() = recordingEvents { events ->
         runUnitTest {
-            // The Next button is not gated at all. It goes away because
-            // `campaignComplete` swaps the win sheet for the ending sheet, and
-            // `state` lags `updateState` by a dispatch, so two taps inside one
-            // frame are two actions in the channel before the swap renders,
-            // and `nextLevel` reads only `state.level` and `endsTheCampaign`,
-            // neither of which a second arrival changes. This is the only
-            // measurement of how many players ever finish the campaign.
+            // Both taps can arrive before the win sheet has left the screen.
             val vm = viewModel(levelId = LevelPacks.lastCampaignLevelId)
             solveCurrent(vm)
 
@@ -5151,6 +5275,7 @@ class GameViewModelTest : CoroutineTest() {
     @Test
     fun adsStayOffAcrossTheNextBoard() = runUnitTest {
         val vm = viewModel(config = configOf("ads.enabled" to false))
+        solveCurrent(vm)
 
         vm.takeAction(GameAction.NextLevel)
         settle()
@@ -5845,6 +5970,7 @@ class GameViewModelTest : CoroutineTest() {
         val badges = RecordingAchievements(unlocked = mapOf(AchievementId.FirstSteps to Unlock(FreshUnlockAt)))
         val vm = viewModel(achievements = badges)
         assertEquals(1, vm.state.newBadgeCount)
+        solveCurrent(vm)
 
         vm.takeAction(GameAction.NextLevel)
         settle()
@@ -6088,6 +6214,7 @@ class GameViewModelTest : CoroutineTest() {
         entitlements: Entitlements = FreeEntitlementsFake(),
         cache: AppCache = InMemoryAppCache(),
         progress: ProgressRepository = InMemoryProgress(),
+        unlockRequestedLevel: Boolean = true,
         scoreLedger: ScoreLedger = FixedScoreLedger(),
         skips: SkipRepository = FakeSkips(),
         daily: DailyRepository = FakeDaily(),
@@ -6100,42 +6227,49 @@ class GameViewModelTest : CoroutineTest() {
         // does: every submit goes nowhere and nothing notices.
         leaderboards: Leaderboards = NoLeaderboards(),
         store: StoreBilling = FakeStore(),
-    ) = GameViewModel(
-        levelId,
-        isDaily,
-        adGate,
-        entitlements,
-        clock,
-        cache,
-        progress,
-        scoreLedger,
-        skips,
-        daily,
-        achievements,
-        // Fixed rather than the system clock: `localHour` is an input to the
-        // time-of-day badges, so a test that read the real clock would pass or
-        // fail depending on when it ran.
-        streak = streak,
-        wallClock = FixedClock,
-        deviceTimeZone = { TimeZone.UTC },
-        scoringConfig = scoringFrom(config),
-        startingSniffs = BoostersStartingSniffs(config),
-        startingTreats = BoostersStartingTreats(config),
-        refillTo = BoostersRefillTo(config),
-        treatSchedule = BoostersTreatSchedule(config),
-        proSniffsPerAttempt = BoostersProSniffsPerAttempt(config),
-        proTreatsPerAttempt = BoostersProTreatsPerAttempt(config),
-        skipAfterFailedAttempts = ProgressionSkipAfterFailedAttempts(config),
-        starterDogLevelsPerBand = ProgressionStarterDogLevelsPerBand(config),
-        starterDogOpeningLevels = ProgressionStarterDogOpeningLevels(config),
-        achievementsEnabled = FeatureAchievements(config),
-        boostersEnabled = FeatureBoosters(config),
-        adsEnabled = AdsEnabled(config),
-        store = store,
-        paywallTriggers = PaywallTriggers(config),
-        leaderboards = leaderboards,
-        appEvents = AppEvents(lifecycle),
-    )
+    ): GameViewModel {
+        // Most tests start deep in the campaign to exercise larger boards.
+        // Grant access without adding an attempt or a completion to their history.
+        if (!isDaily && unlockRequestedLevel && progress is InMemoryProgress) {
+            progress.grantAccess(levelId)
+        }
+        return GameViewModel(
+            levelId,
+            isDaily,
+            adGate,
+            entitlements,
+            clock,
+            cache,
+            progress,
+            scoreLedger,
+            skips,
+            daily,
+            achievements,
+            // Fixed rather than the system clock: `localHour` is an input to the
+            // time-of-day badges, so a test that read the real clock would pass or
+            // fail depending on when it ran.
+            streak = streak,
+            wallClock = FixedClock,
+            deviceTimeZone = { TimeZone.UTC },
+            scoringConfig = scoringFrom(config),
+            startingSniffs = BoostersStartingSniffs(config),
+            startingTreats = BoostersStartingTreats(config),
+            refillTo = BoostersRefillTo(config),
+            treatSchedule = BoostersTreatSchedule(config),
+            proSniffsPerAttempt = BoostersProSniffsPerAttempt(config),
+            proTreatsPerAttempt = BoostersProTreatsPerAttempt(config),
+            skipAfterFailedAttempts = ProgressionSkipAfterFailedAttempts(config),
+            starterDogLevelsPerBand = ProgressionStarterDogLevelsPerBand(config),
+            starterDogOpeningLevels = ProgressionStarterDogOpeningLevels(config),
+            achievementsEnabled = FeatureAchievements(config),
+            boostersEnabled = FeatureBoosters(config),
+            adsEnabled = AdsEnabled(config),
+            store = store,
+            paywallTriggers = PaywallTriggers(config),
+            leaderboards = leaderboards,
+            appEvents = AppEvents(lifecycle),
+        )
+    }
 
     /**
      * The app going away and coming back, on demand.
@@ -6866,6 +7000,11 @@ class GameViewModelTest : CoroutineTest() {
     private class InMemoryProgress : ProgressRepository {
         private val records = mutableMapOf<Int, LevelRecord>()
 
+        fun grantAccess(levelId: Int) {
+            val current = records[levelId] ?: LevelRecord.unplayed(levelId)
+            records[levelId] = current.copy(state = current.state.orUnlocked())
+        }
+
         override fun observe(levelId: Int): Flow<LevelRecord> =
             flowOf(records[levelId] ?: LevelRecord.unplayed(levelId))
 
@@ -6929,7 +7068,7 @@ class GameViewModelTest : CoroutineTest() {
      * about the read it names and not about a store that is broken in every
      * direction at once.
      */
-    private class BrokenProgress : ProgressRepository by InMemoryProgress() {
+    private class BrokenProgress : ProgressRepository by (InMemoryProgress().apply { grantAccess(LevelPacks.lastCampaignLevelId) }) {
         override suspend fun all(): List<LevelRecord> = error("the disk is not talking")
     }
 
