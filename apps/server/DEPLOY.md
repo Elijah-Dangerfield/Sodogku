@@ -4,6 +4,22 @@ The server ships as a Docker image (multi-stage, `installDist`) and is set up to
 deploy to [Fly.io](https://fly.io). Postgres lives on Supabase, not Fly. There
 is no auth: the server has no users. See "No accounts" in AGENTS.md.
 
+## Deployment is disabled until hosting is configured
+
+Both GitHub server deployment workflows were disabled on December 20, 2026 at
+the owner's request. The configured Sodogku Fly apps are unavailable in the
+current account, and the repository has no `FLY_API_TOKEN_DEV` or
+`FLY_API_TOKEN_PROD` secrets. Android and iOS releases continue independently.
+
+Keep the workflow files and Fly configuration for later setup. Once the apps,
+database connections and app-scoped deploy tokens are configured and verified,
+re-enable the workflows explicitly:
+
+```shell
+gh workflow enable server-deploy.yml --repo Elijah-Dangerfield/Sodogku
+gh workflow enable server-deploy-prod.yml --repo Elijah-Dangerfield/Sodogku
+```
+
 ## Two environments
 
 The template ships a dev/prod pair with a load-bearing naming convention:
