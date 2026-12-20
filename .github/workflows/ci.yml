@@ -48,6 +48,35 @@ permissions:
   checks: write
 
 jobs:
+  release-helper-test:
+    name: Release helper tests
+    if: >
+      github.head_ref != 'release-please--branches--main' &&
+      !startsWith(github.event.head_commit.message, 'chore: release') &&
+      !contains(github.event.head_commit.message, 'release-please--branches')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+
+      - name: Install test dependency
+        run: gem install minitest --version 5.25.5 --no-document
+
+      - name: Test Python release helpers
+        run: python3 -m unittest discover -s scripts/release -p 'test_*.py'
+
+      - name: Test Fastfile helpers
+        run: ruby scripts/release/test_fastfile.rb
+
   build-and-test:
     name: Build + test
     # release-please's PR only changes versionName + CHANGELOG — it can't break
