@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.4](https://github.com/Elijah-Dangerfield/Sodogku/compare/v0.4.3...v0.4.4) (2026-12-20)
+
+
+### Bug Fixes
+
+* **ios:** open legal links without scheme preflight ([#7](https://github.com/Elijah-Dangerfield/Sodogku/issues/7)) ([6f4a220](https://github.com/Elijah-Dangerfield/Sodogku/commit/6f4a2207e7f3d3062c1606d9b498fe93ac967475))
+
 ## [0.4.3](https://github.com/Elijah-Dangerfield/Sodogku/compare/v0.4.2...v0.4.3) (2026-12-20)
 
 
