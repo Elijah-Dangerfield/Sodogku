@@ -1,5 +1,6 @@
 """Validate a Play rollout and manage its release metadata."""
 import argparse
+import copy
 import base64
 import json
 import os
@@ -28,6 +29,20 @@ def rollout(track, version):
             'status': 'inProgress' if releases else 'completed', 'already_published': 'false'}
 
 
+def release_notes(track, version, text):
+    if not text or len(text) > 500:
+        raise ValueError('Release notes must contain 1 to 500 characters')
+    rollout(track, version)
+    updated = copy.deepcopy(track)
+    targets = [release for release in updated.get('releases', []) if str(version) in release.get('versionCodes', [])]
+    if len(targets) != 1 or targets[0].get('status') not in ('completed', 'inProgress'):
+        raise ValueError('Requested release must already be published on the selected track')
+    target = targets[0]
+    target['releaseNotes'] = [note for note in target.get('releaseNotes', []) if note.get('language') != 'en-US']
+    target['releaseNotes'].append({'language': 'en-US', 'text': text})
+    return updated
+
+
 def access_token():
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import padding
@@ -52,7 +67,7 @@ def main():
     parser.add_argument('mode', choices=['before', 'after', 'listing'])
     parser.add_argument('--package', required=True)
     parser.add_argument('--version-code', required=True)
-    parser.add_argument('--track', default='production')
+    parser.add_argument('--track', choices=['production', 'internal'], default='production')
     parser.add_argument('--metadata', type=Path)
     args = parser.parse_args()
     token = access_token()
@@ -70,12 +85,16 @@ def main():
         path = '/edits/' + edit
         if args.mode == 'listing':
             listing = call('GET', path + '/listings/en-US')
+            track_path = '/tracks/' + args.track
+            track = call('GET', path + track_path)
+            expected_track = release_notes(track, args.version_code, (args.metadata / 'release_notes.txt').read_text().strip())
             for field, filename in [('fullDescription', 'description.txt'), ('shortDescription', 'short_description.txt')]:
                 value = (args.metadata / filename).read_text().strip()
                 if not value: raise ValueError('Empty listing field: ' + field)
                 listing[field] = value
             result = call('PUT', path + '/listings/en-US', listing)
             print(json.dumps(result))
+            call('PUT', path + track_path, expected_track)
             call('POST', path + ':commit', {})
             committed = True
             verification_edit = call('POST', '/edits', {})['id']
@@ -85,6 +104,10 @@ def main():
                     if saved.get(field) != listing.get(field):
                         raise ValueError('Listing readback differs for ' + field)
                 print(json.dumps(saved))
+                saved_track = call('GET', '/edits/' + verification_edit + track_path)
+                if saved_track != expected_track:
+                    raise ValueError('Release notes or rollout state differ after commit')
+                print(json.dumps(saved_track))
             finally:
                 call('DELETE', '/edits/' + verification_edit)
             return

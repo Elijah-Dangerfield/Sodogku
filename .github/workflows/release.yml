@@ -182,8 +182,13 @@ jobs:
           echo "Using applicationId: $APP_ID"
           echo "value=$APP_ID" >> "$GITHUB_OUTPUT"
 
+      - name: Validate current Play track
+        id: play_preflight
+        if: ${{ !inputs.skip_play_store }}
+        run: python3 release-tools/scripts/release/play_track.py before --package '${{ steps.app_id.outputs.value }}' --version-code '${{ needs.build-number.outputs.value }}'
+
       - name: Verify Android signing secrets
-        if: ${{ !inputs.inspect_play_only }}
+        if: ${{ !inputs.inspect_play_only && steps.play_preflight.outputs.already_published != 'true' }}
         run: |
           missing=0
           for var in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
@@ -195,46 +200,44 @@ jobs:
           [ "$missing" -eq 0 ]
 
       - name: Set up JDK 21
+        if: ${{ !inputs.inspect_play_only && steps.play_preflight.outputs.already_published != 'true' }}
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
 
       - name: Set up Gradle
+        if: ${{ !inputs.inspect_play_only && steps.play_preflight.outputs.already_published != 'true' }}
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Validate current Play track
-        id: play_preflight
-        if: ${{ !inputs.skip_play_store }}
-        run: python3 release-tools/scripts/release/play_track.py before --package '${{ steps.app_id.outputs.value }}' --version-code '${{ needs.build-number.outputs.value }}'
-
       - name: Bundle release AAB
-        if: ${{ !inputs.inspect_play_only }}
+        if: ${{ !inputs.inspect_play_only && steps.play_preflight.outputs.already_published != 'true' }}
         run: ./gradlew :apps:compose:bundleRelease -Prelease.signing=true
 
       - name: Build release APK (for sideload verification)
-        if: ${{ !inputs.inspect_play_only }}
+        if: ${{ !inputs.inspect_play_only && steps.play_preflight.outputs.already_published != 'true' }}
         run: ./gradlew :apps:compose:assembleRelease -Prelease.signing=true
 
       - name: Locate AAB
-        if: ${{ !inputs.inspect_play_only }}
+        if: ${{ !inputs.inspect_play_only && steps.play_preflight.outputs.already_published != 'true' }}
         id: aab
         run: |
           AAB=$(find apps/compose/build/outputs/bundle/release -name '*.aab' | head -n 1)
           echo "path=$AAB" >> "$GITHUB_OUTPUT"
 
       - name: Render player release notes for Play
-        if: ${{ !inputs.inspect_play_only }}
+        if: ${{ !inputs.inspect_play_only && steps.play_preflight.outputs.already_published != 'true' }}
         run: |
-          mkdir -p apps/compose/build/play-release-notes/en-US
-          cp release-tools/store/en-US/release_notes.txt apps/compose/build/play-release-notes/en-US/default.txt
+          mkdir -p apps/compose/build/play-release-notes
+          cp release-tools/store/en-US/release_notes.txt apps/compose/build/play-release-notes/whatsnew-en-US
           python3 - <<'PYTHON'
           from pathlib import Path
-          text = Path('apps/compose/build/play-release-notes/en-US/default.txt').read_text().strip()
+          text = Path('apps/compose/build/play-release-notes/whatsnew-en-US').read_text().strip()
           assert text and len(text) <= 500, 'Play release notes must contain 1 to 500 characters'
           PYTHON
 
       - name: Resolve R8 mapping (upload only if minify produced one)
+        if: ${{ !inputs.inspect_play_only && steps.play_preflight.outputs.already_published != 'true' }}
         # Release builds ship with minify off (see ApplicationConventionPlugin),
         # so no mapping.txt exists and there is nothing to de-obfuscate. Pass the
         # path only when the file is actually there; otherwise leave it empty so
@@ -260,7 +263,7 @@ jobs:
         # very first release (Play won't accept an automated production upload
         # without a pre-existing draft); `production` + `inProgress` (10% staged)
         # on subsequent releases.
-        if: ${{ !inputs.inspect_play_only && !inputs.skip_play_store && steps.play_track.outputs.already_published != 'true' }}
+        if: ${{ !inputs.inspect_play_only && !inputs.skip_play_store && steps.play_preflight.outputs.already_published != 'true' && steps.play_track.outputs.already_published != 'true' }}
         uses: r0adkll/upload-google-play@v1
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
@@ -268,7 +271,7 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: ${{ steps.app_id.outputs.value }}
           releaseFiles: ${{ steps.aab.outputs.path }}
-          track: ${{ steps.play_track.outputs.track || 'internal' }}
+          tracks: ${{ steps.play_track.outputs.track || 'internal' }}
           status: ${{ steps.play_track.outputs.status || 'completed' }}
           userFraction: ${{ steps.play_track.outputs.track == 'production' && '0.10' || '' }}
           whatsNewDirectory: apps/compose/build/play-release-notes
@@ -281,14 +284,14 @@ jobs:
 
       - name: Update Play listing descriptions
         if: ${{ !inputs.inspect_play_only && !inputs.skip_play_store }}
-        run: python3 release-tools/scripts/release/play_track.py listing --package '${{ steps.app_id.outputs.value }}' --version-code '${{ needs.build-number.outputs.value }}' --metadata release-tools/store/en-US
+        run: python3 release-tools/scripts/release/play_track.py listing --package '${{ steps.app_id.outputs.value }}' --version-code '${{ needs.build-number.outputs.value }}' --track '${{ steps.play_track.outputs.track }}' --metadata release-tools/store/en-US
 
       - name: Create Sentry release + upload mapping/debug files
         # Post-upload metadata only (Sentry release + mappings/dSYMs). By the
         # time this runs the AAB is already committed to Play, so a Sentry
         # hiccup (bad org/project, API blip) must NOT mark a shipped release as
         # failed. continue-on-error surfaces it as a warning instead.
-        if: ${{ !inputs.inspect_play_only && env.SENTRY_AUTH_TOKEN != '' }}
+        if: ${{ !inputs.inspect_play_only && steps.play_preflight.outputs.already_published != 'true' && env.SENTRY_AUTH_TOKEN != '' }}
         continue-on-error: true
         run: |
           set -e
@@ -304,7 +307,7 @@ jobs:
           npx --yes @sentry/cli releases finalize "$RELEASE"
 
       - name: Upload AAB artifact
-        if: ${{ always() && !inputs.inspect_play_only }}
+        if: ${{ always() && !inputs.inspect_play_only && steps.play_preflight.outputs.already_published != 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: android-aab
@@ -313,7 +316,7 @@ jobs:
           retention-days: 90
 
       - name: Upload APK artifact
-        if: ${{ always() && !inputs.inspect_play_only }}
+        if: ${{ always() && !inputs.inspect_play_only && steps.play_preflight.outputs.already_published != 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: android-apk

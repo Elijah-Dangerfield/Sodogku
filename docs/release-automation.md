@@ -37,6 +37,8 @@ Android waits for iOS build/upload success, but a later Apple submission failure
 
 Application binaries are built from the requested tag. Release helpers and `store/en-US` metadata come from the exact workflow revision, allowing an existing application tag to use corrected publishing automation. Store descriptions and release notes are committed player-facing text, separate from the technical TestFlight changelog.
 
+An already-published matching Android code takes a metadata-only path: no AAB/APK build, upload or artifact replacement. The metadata edit updates en-US notes on that exact release and the en-US listing together, preserving other releases, locales, status and rollout fraction. A fresh edit reads back those fields after commit. The uploader's notes directory uses flat `whatsnew-en-US` files, as required by its API.
+
 ### What if main is broken and I need a hotfix without shipping the broken code?
 
 This is the one case the pipeline is not optimized for. Branch from the previous tag, cherry-pick the fix, tag manually (`git tag v1.2.4 && git push origin v1.2.4`), and `release.yml` will pick it up.
