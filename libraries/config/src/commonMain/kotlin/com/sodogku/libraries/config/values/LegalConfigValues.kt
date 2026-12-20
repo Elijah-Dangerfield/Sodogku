@@ -25,7 +25,7 @@ class LegalTermsVersion(appConfigMap: AppConfigMap) : IntConfigValue(appConfigMa
     override val default = 1
 }
 
-/** Where the terms are published. GitHub Pages serves them from `pages/terms.html`. */
+/** Where the terms are published on the Nightjar Labs website. */
 @Inject
 @SingleIn(AppScope::class)
 @ContributesBinding(AppScope::class, boundType = QaConfigValue::class, multibinding = true)
