@@ -187,6 +187,11 @@ jobs:
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
 
+      - name: Verify Docker engine
+        run: |
+          docker version
+          docker info
+
       - name: Run server tests
         run: ./gradlew :apps:server:test
 
@@ -239,6 +244,11 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
+
+      - name: Verify Docker engine
+        run: |
+          docker version
+          docker info
 
       - name: Run integration tests
         run: ./gradlew :apps:integration:testDebugUnitTest
