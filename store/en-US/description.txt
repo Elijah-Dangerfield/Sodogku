@@ -1,0 +1,5 @@
+Sodogku is a logic puzzle with dogs instead of numbers. Place one dog in each row, column and colored region, with no two touching, even at the corners.
+
+Tap once to cross off a square and twice to place a dog, on boards that grow from 4x4 to 10x10. There's a new puzzle every day, and you don't need an account to play.
+
+Play free with ads, or buy Sodogku Pro once to remove ads and play offline.

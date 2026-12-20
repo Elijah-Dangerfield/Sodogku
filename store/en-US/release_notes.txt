@@ -1,0 +1,2 @@
+Fixed an issue that could open campaign levels before they were unlocked.
+Fixed repeated Next Level taps skipping unfinished puzzles.
