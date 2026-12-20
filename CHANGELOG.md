@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.3](https://github.com/Elijah-Dangerfield/Sodogku/compare/v0.4.2...v0.4.3) (2026-12-20)
+
+
+### Bug Fixes
+
+* **ci:** deliver Play notes without restarting an existing rollout ([1d9c92a](https://github.com/Elijah-Dangerfield/Sodogku/commit/1d9c92addc713e7f561eee2e646caf4b575b8676))
+* **ci:** recover partial releases and guard store publishing ([a03d9c3](https://github.com/Elijah-Dangerfield/Sodogku/commit/a03d9c3b220d876acc77beb952dc9dc71d44536a))
+
 ## [0.4.2](https://github.com/Elijah-Dangerfield/Sodogku/compare/v0.4.1...v0.4.2) (2026-12-16)
 
 
