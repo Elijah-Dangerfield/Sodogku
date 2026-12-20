@@ -12,7 +12,7 @@
 #                           creates Sentry release + uploads mappings.
 #                           Uploads AAB/APK artifacts to the GitHub Release.
 #   ios                   — builds IPA, uploads to TestFlight external group
-#                           "main", submits to App Store review with Apple's
+#                           "External Testers", submits to App Store review with Apple's
 #                           phased release enabled, creates Sentry release +
 #                           uploads dSYMs. Uploads IPA artifact.
 #   attach-artifacts      — attaches all platform binaries to the GH Release.
@@ -54,9 +54,18 @@ on:
         required: false
         default: false
         type: boolean
+      ios_existing_build:
+        description: 'Submit this exact already-uploaded iOS build instead of rebuilding (tag selects version)'
+        required: false
+        type: string
+      inspect_play_only:
+        description: 'Read the current Play track without building or publishing (use with skip_ios)'
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.repository }}
   cancel-in-progress: false
 
 jobs:
@@ -68,15 +77,29 @@ jobs:
       version: ${{ steps.tag.outputs.version }}
     steps:
       - id: tag
+        env:
+          TAG_INPUT: ${{ inputs.tag }}
+          EXISTING_BUILD: ${{ inputs.ios_existing_build }}
+          SKIP_APP_STORE: ${{ inputs.skip_app_store }}
         run: |
           if [ "${{ github.event_name }}" = "push" ]; then
             TAG="${GITHUB_REF_NAME}"
           else
-            TAG="${{ inputs.tag }}"
+            TAG="$TAG_INPUT"
             if [ -z "$TAG" ]; then
               echo "::error::workflow_dispatch requires 'tag' input"
               exit 1
             fi
+          fi
+          if [ -n "$EXISTING_BUILD" ]; then
+            if ! [[ "$EXISTING_BUILD" =~ ^[0-9]+$ ]] || [ "$SKIP_APP_STORE" = "true" ]; then
+              echo "::error::Existing-build recovery requires a numeric build and App Store submission enabled"
+              exit 1
+            fi
+          fi
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.+][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Expected a semantic version release tag"
+            exit 1
           fi
           VERSION="${TAG#v}"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
@@ -105,13 +128,9 @@ jobs:
 
   android:
     name: Android AAB + Play submit
-    # Gate on iOS so a "Google shipped, Apple didn't" split can't happen by
-    # accident: Android runs only when iOS SUCCEEDED or was intentionally
-    # skipped (skip_ios). If iOS fails, Android is skipped too. To re-run
-    # Android alone after a partial failure, dispatch with skip_ios:true
-    # (skips the ~90m iOS build); to retry iOS alone, use skip_play_store:true.
+    # A durable iOS upload permits Android even when Apple's later submission fails.
     needs: [resolve-tag, build-number, ios]
-    if: ${{ always() && needs.resolve-tag.result == 'success' && needs.build-number.result == 'success' && (needs.ios.result == 'success' || needs.ios.result == 'skipped') }}
+    if: ${{ always() && needs.resolve-tag.result == 'success' && needs.build-number.result == 'success' && (needs.ios.result == 'success' || needs.ios.result == 'skipped' || needs.ios.outputs.uploaded == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     outputs:
@@ -119,6 +138,7 @@ jobs:
       play_status: ${{ steps.play_track.outputs.status }}
 
     env:
+      PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -140,6 +160,17 @@ jobs:
         with:
           ref: ${{ needs.resolve-tag.outputs.tag }}
 
+      - name: Checkout release tooling
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: release-tools
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/release
+            apps/ios/fastlane
+            store
+
       - name: Read applicationId from versions.properties
         id: app_id
         run: |
@@ -152,6 +183,7 @@ jobs:
           echo "value=$APP_ID" >> "$GITHUB_OUTPUT"
 
       - name: Verify Android signing secrets
+        if: ${{ !inputs.inspect_play_only }}
         run: |
           missing=0
           for var in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
@@ -171,96 +203,36 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Validate current Play track
+        id: play_preflight
+        if: ${{ !inputs.skip_play_store }}
+        run: python3 release-tools/scripts/release/play_track.py before --package '${{ steps.app_id.outputs.value }}' --version-code '${{ needs.build-number.outputs.value }}'
+
       - name: Bundle release AAB
+        if: ${{ !inputs.inspect_play_only }}
         run: ./gradlew :apps:compose:bundleRelease -Prelease.signing=true
 
       - name: Build release APK (for sideload verification)
+        if: ${{ !inputs.inspect_play_only }}
         run: ./gradlew :apps:compose:assembleRelease -Prelease.signing=true
 
       - name: Locate AAB
+        if: ${{ !inputs.inspect_play_only }}
         id: aab
         run: |
           AAB=$(find apps/compose/build/outputs/bundle/release -name '*.aab' | head -n 1)
           echo "path=$AAB" >> "$GITHUB_OUTPUT"
 
-      - name: Detect first-release vs subsequent (Play Console)
-        id: play_track
-        if: ${{ !inputs.skip_play_store && env.PLAY_SERVICE_ACCOUNT_JSON != '' }}
-        env:
-          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          PACKAGE_NAME: ${{ steps.app_id.outputs.value }}
-        run: |
-          # Ask Play whether there's already a production release. On HTTP 404,
-          # or if the production track is empty, this is a first release — route
-          # to the `internal` track (Play won't accept an automated production
-          # upload without a manually-promoted draft first).
-          set -e
-          SA_JSON="$(mktemp)"
-          printf '%s' "$PLAY_SERVICE_ACCOUNT_JSON" > "$SA_JSON"
-          # Exported so the inline python can read it via os.environ['SA_JSON']
-          # (same KeyError trap as the iOS job's KEY_PATH).
-          export SA_JSON
-          TOKEN=$(python3 - <<'PY'
-          import base64, json, os, time, urllib.request, urllib.parse, hmac, hashlib
-          sa=json.load(open(os.environ['SA_JSON']))
-          header=base64.urlsafe_b64encode(json.dumps({"alg":"RS256","typ":"JWT"}).encode()).rstrip(b'=')
-          now=int(time.time())
-          claim={"iss":sa['client_email'],"scope":"https://www.googleapis.com/auth/androidpublisher","aud":"https://oauth2.googleapis.com/token","iat":now,"exp":now+3600}
-          payload=base64.urlsafe_b64encode(json.dumps(claim).encode()).rstrip(b'=')
-          unsigned=header+b'.'+payload
-          from cryptography.hazmat.primitives import hashes, serialization
-          from cryptography.hazmat.primitives.asymmetric import padding
-          key=serialization.load_pem_private_key(sa['private_key'].encode(), password=None)
-          sig=key.sign(unsigned, padding.PKCS1v15(), hashes.SHA256())
-          jwt=unsigned+b'.'+base64.urlsafe_b64encode(sig).rstrip(b'=')
-          data=urllib.parse.urlencode({"grant_type":"urn:ietf:params:oauth:grant-type:jwt-bearer","assertion":jwt.decode()}).encode()
-          resp=urllib.request.urlopen(urllib.request.Request("https://oauth2.googleapis.com/token", data=data))
-          print(json.loads(resp.read())['access_token'])
-          PY
-          )
-          PKG=$(printf '%s' "$PACKAGE_NAME" | python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.stdin.read().strip(),safe=""))')
-          EDIT_JSON=$(curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Length: 0" "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/$PKG/edits" || true)
-          EDIT_ID=$(echo "$EDIT_JSON" | python3 -c 'import json,sys;d=json.load(sys.stdin);print(d.get("id",""))' 2>/dev/null || true)
-          if [ -z "$EDIT_ID" ]; then
-            echo "Could not create edit (new app or missing permission) — treating as first release"
-            {
-              echo "track=internal"
-              echo "status=completed"
-              echo "is_first_release=true"
-            } >> "$GITHUB_OUTPUT"
-            rm -f "$SA_JSON"
-            exit 0
-          fi
-          TRACK_JSON=$(curl -fsS -H "Authorization: Bearer $TOKEN" "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/$PKG/edits/$EDIT_ID/tracks/production" || echo '{}')
-          HAS_RELEASE=$(echo "$TRACK_JSON" | python3 -c 'import json,sys;d=json.load(sys.stdin);print("yes" if d.get("releases") else "no")' 2>/dev/null || echo "no")
-          curl -fsS -X DELETE -H "Authorization: Bearer $TOKEN" "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/$PKG/edits/$EDIT_ID" || true
-          rm -f "$SA_JSON"
-          if [ "$HAS_RELEASE" = "yes" ]; then
-            echo "Existing production track found — using production (staged 10%)"
-            {
-              echo "track=production"
-              echo "status=inProgress"
-              echo "is_first_release=false"
-            } >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning::No production release found on Play — first release. Routing to internal track. Manually promote in Play Console before the next release."
-            {
-              echo "track=internal"
-              echo "status=completed"
-              echo "is_first_release=true"
-            } >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Render release notes for Play
+      - name: Render player release notes for Play
+        if: ${{ !inputs.inspect_play_only }}
         run: |
           mkdir -p apps/compose/build/play-release-notes/en-US
-          {
-            echo "v${{ needs.resolve-tag.outputs.version }}"
-            echo ""
-            gh release view "${{ needs.resolve-tag.outputs.tag }}" --json body -q .body 2>/dev/null || echo "See CHANGELOG.md for details."
-          } | head -c 500 > apps/compose/build/play-release-notes/en-US/default.txt
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          cp release-tools/store/en-US/release_notes.txt apps/compose/build/play-release-notes/en-US/default.txt
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          text = Path('apps/compose/build/play-release-notes/en-US/default.txt').read_text().strip()
+          assert text and len(text) <= 500, 'Play release notes must contain 1 to 500 characters'
+          PYTHON
 
       - name: Resolve R8 mapping (upload only if minify produced one)
         # Release builds ship with minify off (see ApplicationConventionPlugin),
@@ -278,12 +250,17 @@ jobs:
             echo "path=" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Revalidate Play track before publishing
+        id: play_track
+        if: ${{ !inputs.inspect_play_only && !inputs.skip_play_store }}
+        run: python3 release-tools/scripts/release/play_track.py before --package '${{ steps.app_id.outputs.value }}' --version-code '${{ needs.build-number.outputs.value }}'
+
       - name: Submit to Play Console
         # Track + status are resolved above: `internal` + `completed` on the
         # very first release (Play won't accept an automated production upload
         # without a pre-existing draft); `production` + `inProgress` (10% staged)
         # on subsequent releases.
-        if: ${{ !inputs.skip_play_store && env.PLAY_SERVICE_ACCOUNT_JSON != '' }}
+        if: ${{ !inputs.inspect_play_only && !inputs.skip_play_store && steps.play_track.outputs.already_published != 'true' }}
         uses: r0adkll/upload-google-play@v1
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
@@ -298,18 +275,20 @@ jobs:
           mappingFile: ${{ steps.mapping.outputs.path }}
           # debugSymbols omitted — no native (.so) libraries are shipped.
 
-      - name: Warn on missing Play credentials
-        if: ${{ !inputs.skip_play_store && env.PLAY_SERVICE_ACCOUNT_JSON == '' }}
-        run: echo "::warning::PLAY_SERVICE_ACCOUNT_JSON secret is not set — skipping Play Store submission. See docs/release-automation.md to configure."
-        env:
-          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+      - name: Verify Play release
+        if: ${{ !inputs.inspect_play_only && !inputs.skip_play_store }}
+        run: python3 release-tools/scripts/release/play_track.py after --package '${{ steps.app_id.outputs.value }}' --version-code '${{ needs.build-number.outputs.value }}' --track '${{ steps.play_track.outputs.track }}'
+
+      - name: Update Play listing descriptions
+        if: ${{ !inputs.inspect_play_only && !inputs.skip_play_store }}
+        run: python3 release-tools/scripts/release/play_track.py listing --package '${{ steps.app_id.outputs.value }}' --version-code '${{ needs.build-number.outputs.value }}' --metadata release-tools/store/en-US
 
       - name: Create Sentry release + upload mapping/debug files
         # Post-upload metadata only (Sentry release + mappings/dSYMs). By the
         # time this runs the AAB is already committed to Play, so a Sentry
         # hiccup (bad org/project, API blip) must NOT mark a shipped release as
         # failed. continue-on-error surfaces it as a warning instead.
-        if: env.SENTRY_AUTH_TOKEN != ''
+        if: ${{ !inputs.inspect_play_only && env.SENTRY_AUTH_TOKEN != '' }}
         continue-on-error: true
         run: |
           set -e
@@ -325,7 +304,7 @@ jobs:
           npx --yes @sentry/cli releases finalize "$RELEASE"
 
       - name: Upload AAB artifact
-        if: always()
+        if: ${{ always() && !inputs.inspect_play_only }}
         uses: actions/upload-artifact@v4
         with:
           name: android-aab
@@ -334,7 +313,7 @@ jobs:
           retention-days: 90
 
       - name: Upload APK artifact
-        if: always()
+        if: ${{ always() && !inputs.inspect_play_only }}
         uses: actions/upload-artifact@v4
         with:
           name: android-apk
@@ -344,8 +323,10 @@ jobs:
 
   ios:
     name: iOS TestFlight external + App Store submit
+    outputs:
+      uploaded: ${{ steps.ship.outputs.uploaded }}
     needs: [resolve-tag, build-number]
-    if: ${{ !inputs.skip_ios }}
+    if: ${{ !inputs.skip_ios && !inputs.inspect_play_only }}
     # Standard runner (7GB) with a 10g daemon heap: the K/N release-LTO link
     # spills into macOS swap instead of OOMing. See beta.yml's ios job for the
     # sizing history; macos-26-xlarge (14GB) works but bills per minute even on
@@ -598,21 +579,22 @@ jobs:
             echo "lane=release" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Fetch release notes for TestFlight changelog
-        id: notes
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Checkout release tooling
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: release-tools
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/release
+            apps/ios/fastlane
+            store
+
+      - name: Install release helpers and metadata
         run: |
-          BODY=$(gh release view "${{ needs.resolve-tag.outputs.tag }}" --json body -q .body 2>/dev/null || true)
-          if [ -z "$BODY" ]; then
-            BODY="v${{ needs.resolve-tag.outputs.version }}"
-          fi
-          {
-            echo "notes<<EOF"
-            printf "%s\n" "$BODY" | head -c 3000
-            echo
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
+          cp release-tools/apps/ios/fastlane/Fastfile apps/ios/fastlane/Fastfile
+          mkdir -p store
+          cp -R release-tools/store/en-US store/
 
       # Must be exported BEFORE the pre-build link so both Gradle invocations
       # (pre-build + xcodebuild's embedAndSign) bake identical metadata — a
@@ -624,6 +606,7 @@ jobs:
           echo "VERSION_NAME_OVERRIDE=$V" >> "$GITHUB_ENV"
 
       - name: Pre-build KMP release framework
+        if: ${{ inputs.ios_existing_build == '' }}
         # Runs the same Kotlin/Native link task Xcode will invoke during the
         # archive (via embedAndSignAppleFrameworkForXcode). Running it first
         # from a plain Gradle invocation means the Gradle build cache + daemon
@@ -635,12 +618,19 @@ jobs:
         run: ./gradlew :apps:compose:linkReleaseFrameworkIosArm64 -Dorg.gradle.jvmargs=-Xmx10g
 
       - name: Build + release iOS
+        id: ship
         working-directory: apps/ios
         env:
+          EXISTING_BUILD: ${{ inputs.ios_existing_build }}
+          RELEASE_VERSION: ${{ needs.resolve-tag.outputs.version }}
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
           GITHUB_REF_NAME: ${{ needs.resolve-tag.outputs.tag }}
-          TESTFLIGHT_CHANGELOG: ${{ steps.notes.outputs.notes }}
-        run: bundle exec fastlane ${{ steps.lane.outputs.lane }}
+        run: |
+          if [ -n "$EXISTING_BUILD" ]; then
+            bundle exec fastlane submit_existing version:"$RELEASE_VERSION" build:"$EXISTING_BUILD"
+          else
+            bundle exec fastlane ${{ steps.lane.outputs.lane }}
+          fi
 
       - name: Upload ipa artifact
         if: always()
@@ -705,6 +695,7 @@ jobs:
         # metadata, which is also what we want: release-please owns the body.
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.resolve-tag.outputs.tag }}
         run: |
           set -euo pipefail

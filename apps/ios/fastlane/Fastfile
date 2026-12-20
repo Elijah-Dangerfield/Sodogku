@@ -44,6 +44,23 @@ platform :ios do
     build_and_upload(distribute_external: true, submit_to_app_store: true)
   end
 
+  desc "Submit an already uploaded exact version/build without rebuilding"
+  lane :submit_existing do |options|
+    version = options[:version].to_s
+    number = options[:build].to_s
+    UI.user_error!("Pass version: and build:") if version.empty? || number.empty?
+    api_key = app_store_connect_api_key(
+      key_id: ENV.fetch("ASC_KEY_ID"), issuer_id: ENV.fetch("ASC_ISSUER_ID"),
+      key_content: ENV.fetch("ASC_KEY_P8_BASE64"), is_key_content_base64: true,
+    )
+    app = Spaceship::ConnectAPI::App.find(APP_IDENTIFIER)
+    versions = app.get_app_store_versions(filter: { "versionString" => version, "platform" => "IOS" })
+    record = versions.find { |item| item.version_string == version }
+    UI.user_error!("Requested version must already exist and be editable") unless record && %w[PREPARE_FOR_SUBMISSION DEVELOPER_REJECTED REJECTED].include?(record.app_store_state)
+    verify_uploaded_build!(version, number)
+    submit_uploaded_build(api_key, version, number)
+  end
+
   desc "Local-only: build without uploading (smoke-test the Fastfile)"
   lane :build_only do
     # Timestamp build number (YYYYMMDDHHMM, 12 digits, well under CFBundleVersion's
@@ -237,34 +254,9 @@ def build_and_upload(distribute_external:, submit_to_app_store:)
     UI.important("If the log above shows the binary reached ASC, distribute manually via TestFlight → External Testing → '#{external_group}'. Continuing to App Store submission.")
   end
 
-  if submit_to_app_store
-    # App Store review requires a non-empty "What's New" on every submission
-    # past the first. `skip_metadata: true` skips the entire metadata upload
-    # path, so whatsNew stays blank on ASC and `submit_for_review` errors
-    # with: "You must provide a value for the attribute 'whatsNew'". Build
-    # a minimal metadata folder containing only release_notes.txt for each
-    # ASC locale — deliver uploads what's in the folder and leaves all other
-    # fields untouched. Cleaned up in the ensure block below.
-    metadata_path = build_release_notes_metadata(changelog)
+  record_uploaded_build!(marketing_version, build_number, require_valid: distribute_external)
 
-    deliver(
-      api_key: api_key,
-      app_version: marketing_version,
-      build_number: build_number.to_s,
-      submit_for_review: true,
-      automatic_release: true,
-      phased_release: true,
-      force: true,
-      skip_binary_upload: true,
-      metadata_path: metadata_path,
-      skip_screenshots: true,
-      precheck_include_in_app_purchases: false,
-      submission_information: {
-        export_compliance_uses_encryption: false,
-        add_id_info_uses_idfa: false,
-      },
-    )
-  end
+  submit_uploaded_build(api_key, marketing_version, build_number) if submit_to_app_store
 
   upload_sentry_release(marketing_version, build_number)
 ensure
@@ -272,9 +264,6 @@ ensure
     sh("git", "checkout", "--", File.expand_path("../#{XCODEPROJ}/project.pbxproj", __dir__))
   end
   File.delete(asc_key_path) if defined?(asc_key_path) && asc_key_path && File.exist?(asc_key_path)
-  if defined?(metadata_path) && metadata_path && File.directory?(metadata_path)
-    FileUtils.rm_rf(metadata_path)
-  end
   if defined?(keychain_created) && keychain_created
     begin
       delete_keychain(name: CI_KEYCHAIN_NAME)
@@ -284,14 +273,51 @@ ensure
   end
 end
 
-# Returns a path to a temp directory containing a minimal deliver metadata
-# tree — only release_notes.txt populated — so submit_for_review has a
-# whatsNew value while leaving every other ASC field alone.
-def build_release_notes_metadata(changelog)
+def record_uploaded_build!(version, number, require_valid: true)
+  verify_uploaded_build!(version, number, require_valid: require_valid)
+  File.open(ENV.fetch("GITHUB_OUTPUT"), "a") { |file| file.puts("uploaded=true") } if ENV["GITHUB_OUTPUT"]
+end
+
+def verify_uploaded_build!(version, number, require_valid: true)
+  app = Spaceship::ConnectAPI::App.find(APP_IDENTIFIER)
+  builds = Spaceship::ConnectAPI::Build.all(app_id: app.id, version: version.to_s, build_number: number.to_s)
+  states = require_valid ? ["VALID"] : ["VALID", "PROCESSING"]
+  valid = builds.any? { |build| build.version == number.to_s && states.include?(build.processing_state) && !build.expired }
+  UI.user_error!("Exact uploaded build #{version} (#{number}) is not VALID on App Store Connect") unless valid
+end
+
+def submit_uploaded_build(api_key, version, number)
+  metadata_path = build_release_notes_metadata
+  deliver(
+    api_key: api_key,
+    app_version: version,
+    build_number: number.to_s,
+    submit_for_review: true,
+    automatic_release: true,
+    phased_release: true,
+    force: true,
+    skip_binary_upload: true,
+    metadata_path: metadata_path,
+    skip_screenshots: true,
+    precheck_include_in_app_purchases: false,
+    submission_information: {
+      export_compliance_uses_encryption: false,
+      add_id_info_uses_idfa: false,
+    },
+  )
+ensure
+  FileUtils.rm_rf(metadata_path) if metadata_path
+end
+
+def build_release_notes_metadata(source = File.expand_path("../../../store/en-US", __dir__))
   dir = File.join(Dir.tmpdir, "deliver-metadata-#{SecureRandom.hex(4)}")
   locale_dir = File.join(dir, "en-US")
   FileUtils.mkdir_p(locale_dir)
-  File.write(File.join(locale_dir, "release_notes.txt"), changelog.to_s)
+  %w[description.txt release_notes.txt].each do |name|
+    value = File.read(File.join(source, name)).strip
+    UI.user_error!("Empty store metadata: #{name}") if value.empty?
+    File.write(File.join(locale_dir, name), value)
+  end
   dir
 end
 

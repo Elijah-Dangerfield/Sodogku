@@ -27,9 +27,15 @@ Edit the release PR body to add `Release-As: 2.0.0` on its own line. The bot rew
 
 Actions → **Release** → Run workflow → pick the tag, tick **skip_play_store** or **skip_app_store**.
 
-### What if a release run failed halfway?
+### Recovering a partial release
 
-Actions → **Release** → Run workflow → pick the same tag. It re-runs idempotently (each store tolerates duplicate uploads of the same build).
+Dispatch Release with the existing tag and `inspect_play_only: true` to inspect Play without building or changing a listing. Run again with `skip_ios: true` to finish Android after iOS is already uploaded. The workflow refuses an unrelated active or halted production rollout and refuses older version codes. An existing matching release is verified without restarting its rollout.
+
+For an iOS submission failure after upload, dispatch the same tag with `ios_existing_build` set to the exact uploaded timestamp build number and `skip_play_store: true`. This skips native compilation and submits only that existing VALID build. The version must already exist in an editable state; recovery never cancels a review or selects an arbitrary latest build. Missing agreements still require the account holder to resolve them.
+
+Android waits for iOS build/upload success, but a later Apple submission failure no longer blocks Android after the exact iOS build has been verified on App Store Connect.
+
+Application binaries are built from the requested tag. Release helpers and `store/en-US` metadata come from the exact workflow revision, allowing an existing application tag to use corrected publishing automation. Store descriptions and release notes are committed player-facing text, separate from the technical TestFlight changelog.
 
 ### What if main is broken and I need a hotfix without shipping the broken code?
 
@@ -80,7 +86,7 @@ main ─── push ──► release-please (bot) maintains open "release vX.Y.
                         │ (GITHUB_TOKEN doesn't cascade tag triggers)
                         ▼
                  release.yml ── Android AAB ──► Play production (10% staged)
-                             ── iOS IPA ─────► TestFlight "main" external
+                             ── iOS IPA ─────► TestFlight "External Testers" external
                              ── App Store ──► submit + phased rollout
                              ── Sentry ─────► create release + upload mappings
 
@@ -107,7 +113,7 @@ Sentry triage is not a workflow — it runs as a Claude Code routine on the main
   **Don't delete those markers, and don't add a file to `extra-files` without them.** release-please skips an unmarked `extra-files` entry *silently* — no warning, no error, exit 0 — so the symptom is not a failed release. It is a green release that tags and changelogs a new version while the version files stay behind, and ships the new code labelled with the old version to both stores. Use the block form: in a properties file `#` only starts a comment at the start of a line, so a trailing `# x-release-please-version` ends up inside the value. An xcconfig comments with `//`, not `#` — release-please matches the marker text wherever it appears on a line, but the file still has to parse.
 
   After changing anything about those files, verify by running a release-please dry run, or at minimum confirm the marker lines still bracket the value line and that `grep '^MARKETING_VERSION'` still returns it — `release.yml`, `beta.yml` and the Fastfile all read it that way.
-- **`versionCode` / iOS build number** — auto-overridden in CI with `GITHUB_RUN_NUMBER` via env vars `VERSION_CODE_OVERRIDE` and `BUILD_NUMBER_OVERRIDE`. They bump monotonically without commits. (See [Versioning.kt](../build-logic/src/main/java/com/sodogku/util/Versioning.kt).)
+- **Android version code / shared build metadata** use the commit count at the release tag through `VERSION_CODE_OVERRIDE` and `BUILD_NUMBER_OVERRIDE`. The uploaded iOS binary uses a timestamp build number for unique upload retries. (See [Versioning.kt](../build-logic/src/main/java/com/sodogku/util/Versioning.kt).)
 - **Sentry release ID**: `sodogku@{version}+{build}` (e.g. `sodogku@0.2.0+42`). Created on both platforms in release.yml.
 
 ## Secrets and variables
