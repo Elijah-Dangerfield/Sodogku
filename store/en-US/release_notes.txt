@@ -1,3 +1,1 @@
-Fixed Terms and Privacy links not opening on newer iOS versions.
-Fixed an issue that could open campaign levels before they were unlocked.
-Fixed repeated Next Level taps skipping unfinished puzzles.
+The tutorial no longer covers the dog it's explaining on iPad and other large screens.

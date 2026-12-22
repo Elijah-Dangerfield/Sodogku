@@ -56,6 +56,16 @@ class AnchoredCardTest {
     }
 
     @Test
+    fun itRestsAtTheBottomWhenItFitsOnNeitherSide() {
+        // An iPad's lit row and column: the anchor is the whole board, with a
+        // sliver of screen above and below it. The dog is in the top row.
+        val cardHeight = 300f
+        val top = place(anchorTop = 300f, anchorBottom = 1_800f, cardHeight = cardHeight)
+
+        assertEquals(Available - MinBottom - cardHeight, top)
+    }
+
+    @Test
     fun aCardTallerThanTheScreenPinsToTheTop() {
         // Degenerate, and it has a right answer. The title is at the top of the
         // card and the buttons are at the bottom; if something has to be cut

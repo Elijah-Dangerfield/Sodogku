@@ -70,7 +70,7 @@ fun AnchoredCard(
 /**
  * Where the top of the card goes, in the same pixel space as the anchor.
  *
- * Pure, and separated out so the rules can be tested without a screen. All four
+ * Pure, and separated out so the rules can be tested without a screen. All five
  * of them came from something going wrong:
  *
  * - **Below the anchor by default**, so the card and the thing it describes read
@@ -78,6 +78,9 @@ fun AnchoredCard(
  * - **Flipped above when there is no room below.** Hanging under a target near
  *   the bottom of the screen, the booster row say, pushes the card off the
  *   display, and a lesson nobody can read is worse than no lesson.
+ * - **At the bottom when it fits on neither side.** A lit row and column on an
+ *   iPad runs the whole height of the board. Pinned to the top, the card covered
+ *   the dog the lesson was about.
  * - **Never above [minTop].** A spotlight with nothing to hang off reports an
  *   anchor at the origin, and an unclamped card lands under the status bar.
  * - **Never past [minBottom].** The flipped case has its own edge to fall off.
@@ -102,10 +105,15 @@ internal fun anchoredCardTop(
     minBottom: Float,
 ): Float {
     val fitsBelow = anchorBottom + gap + cardHeight <= availableHeight - minBottom
-    val preferred = if (fitsBelow) anchorBottom + gap else anchorTop - gap - cardHeight
-
     val floor = minTop
     val ceiling = availableHeight - minBottom - cardHeight
+    val above = anchorTop - gap - cardHeight
+    val preferred = when {
+        fitsBelow -> anchorBottom + gap
+        above >= floor -> above
+        else -> ceiling
+    }
+
     return if (ceiling < floor) floor else preferred.coerceIn(floor, ceiling)
 }
 
