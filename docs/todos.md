@@ -869,19 +869,3 @@ show removed UI, so recapture them. Do not generate art. Keep the established
 page URL, use the existing site's design language, and avoid a portfolio redesign.
 The homepage acquisition copy covers other apps too; make Sodogku's retained-
 ownership publishing preference clear without changing every app's positioning.
-
----
-
-## SD-160 [P2] - Update the Android Fragment dependency flagged by Play
-
-Google Play flagged `androidx.fragment:fragment:1.1.0` in production release
-0.4.2 on December 20, 2026 as outdated, recommending 1.2.1 or newer. The notice
-is advisory and does not block the current review. Do not replace the pending
-0.4.2 rollout solely to clear this warning.
-
-The release runtime dependency graph confirms 1.1.0, introduced by
-`play-services-basement:18.9.0` and `review-ktx:2.0.2`; the app has no explicit
-Fragment dependency selecting a newer version. Before the next Android build,
-select a current compatible Fragment version, verify the resolved release
-graph and run the relevant Android build and tests. Confirm the warning clears
-in Play after that release. Keep this separate from the iOS listing update.

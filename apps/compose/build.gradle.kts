@@ -106,6 +106,9 @@ kotlin {
             implementation(libs.androidx.activity.compose)
             implementation(libs.androidx.core.splashscreen)
             implementation(libs.androidx.work.runtime)
+            // We use no fragments. Play Services and Play Review pull in 1.1.0,
+            // which Google Play flags as outdated, so this pins a current one.
+            implementation(libs.androidx.fragment)
             implementation(compose.uiTooling)
         }
 
