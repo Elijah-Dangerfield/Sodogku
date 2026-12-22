@@ -1,0 +1,6 @@
+raw/
+frames/
+out/
+video/overlays/
+capture/dd/
+capture/Driver.xcodeproj/

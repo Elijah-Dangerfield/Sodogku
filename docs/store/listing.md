@@ -5,9 +5,9 @@ Release copy lives in [description.txt](../../store/en-US/description.txt),
 [release_notes.txt](../../store/en-US/release_notes.txt). The description is shared by
 Google Play and the App Store. The short description is for Play.
 
-The English listings on both stores were checked on December 20, 2026. The next release
-replaces the description below; the live iOS 0.4.2 description stays unchanged until its
-next editable version. Keep titles and keywords as they are.
+Checked on December 21, 2026: iOS 0.4.4 is live with this description, and no App Store review is
+pending. The new subtitle, promotional text, keywords, screenshots, previews and header/search videos
+below are in the 0.4.5 draft, which has not been submitted.
 
 ## 1. Names and short copy
 
@@ -15,12 +15,12 @@ next editable version. Keep titles and keywords as they are.
 |---|---|---|
 | Play title | `Sodogku: Dog Logic Puzzle` | 30 |
 | App Store name | `Sodogku` | 30 |
-| App Store subtitle | `Sudoku rules, zero numbers` | 30 |
+| App Store subtitle | `Daily dog logic puzzles` (live: `Sudoku rules, zero numbers`) | 30 |
 | Play short description | `A logic puzzle with no numbers. Work out where every dog belongs.` | 80 |
-| App Store promotional text | `A new board every day, the same one for everybody.` | 170 |
+| App Store promotional text | `Solve a new dog puzzle every day, then work through a campaign that grows from 4x4 boards to 10x10.` (live: `A new board every day, the same one for everybody.`) | 170 |
 
-The short description and promotional text already say what the game does, so they are
-unchanged. The release files do not set the app name, subtitle or keyword field.
+The old subtitle promised Sudoku rules, and colored regions with no touching are not Sudoku's
+rules. The release files do not set the app name, subtitle or keyword field.
 
 ## 2. App Store keywords
 
@@ -28,17 +28,15 @@ unchanged. The release files do not set the app name, subtitle or keyword field.
 (Apple indexes those separately, so repeating them wastes the field).
 
 ```
-logic,brain,deduction,queens,grid,colour,color,daily,offline,relax,teaser,board,solitaire,thinking
+sudoku,star battle,queens,grid,brain teaser,puppy,region,board,deduction,casual,solve,thinking,place
 ```
 
-98 characters. Notes on what is in and what is out:
+100 characters. The set still live is
+`logic,brain,deduction,queens,grid,colour,color,daily,offline,relax,teaser,board,solitaire,thinking`.
 
-- `queens` is in because the rules are LinkedIn Queens' rules and that is what people who like this
-  genre search for.
-- `sudoku` is **out of the keyword field** because it is already in the subtitle. Do not pay for it
-  twice.
-- No competitor app names. Apple rejects those, and it is a bad look besides.
-- `colour` and `color` are both in; Apple does not stem across spellings.
+- `logic` and `daily` moved into the subtitle, so they left this field.
+- `sudoku` came in because the new subtitle no longer carries it.
+- `queens` and `star battle` are generic names for this kind of puzzle. No competitor app names.
 
 Play has no keyword field. Play indexes the title, short description and long description, so the
 description should explain the game in ordinary language, without repeating every search term.
@@ -64,57 +62,74 @@ one-time Pro choice explicit. Offline play is stated as a Pro benefit.
 Player-facing release notes live beside the description. Internal commit messages and
 changelog markup do not belong in the stores' What's New field.
 
-## 4. Screenshot plan
+## App Store assets, December 21, 2026
 
-Eight captured, in `docs/store/screenshots/android-phone/`. Play takes up to eight; the first three
-are what almost everyone sees, because Play shows a scrollable row and most people never scroll.
+The replacement set lives in [app-store](app-store). It is uploaded to the unsubmitted 0.4.5 draft.
 
-> **None of these eight can be submitted as they stand.** They were captured against a build that
-> has since moved, and two of them are now wrong rather than merely dated. `02-good-dog.png` has a
-> **Share** button on the win sheet and the app has no sharing at all any more, which is a
-> screenshot advertising a control that is not there. `07-achievements.png` reads "2 of 21 earned"
-> over a flat grid, and the screen has 74 badges on nine labelled shelves (checked December 20, 2026). Recapture the set
-> before anything is filed. The plan below is still the right plan; it is the frames that are
-> stale.
+| Asset | Files | Notes |
+|---|---|---|
+| Screenshots | [iPhone 1320x2868](app-store/screenshots/iphone-1320x2868), [1206x2622](app-store/screenshots/iphone-1206x2622), [1284x2778](app-store/screenshots/iphone-1284x2778), [iPad 2064x2752](app-store/screenshots/ipad-2064x2752) | Six each, in file order. The iPad set shows the iPad app. |
+| Header and search videos | [motion](app-store/motion) | 3840x1646 for 10 seconds and 3840x2560 for 12 seconds, looping and silent. iOS 27 and later. The MP4s stay out of git, and [the HTML sources](../../art/source/google-play/motion) rebuild them. The stills are in [creative](app-store/creative). |
+| Preview posters | [posters](app-store/posters) | Frame 00:03:14 of each preview. |
+| Previews | In the delivery ZIP | iPhone 886x1920 and iPad 1200x1600, 24 seconds. 33 MB each, so they stay out of git. |
 
-Order matters more than count. This order answers, in sequence: what is this, why would I care, is
-there enough of it.
+Rebuild steps are in [art/source/app-store](../../art/source/app-store/README.md).
 
-| # | File | Screen | What it has to prove |
-|---|---|---|---|
-| 1 | `01-place-the-dogs.png` | 7x7 mid-attempt, three dogs down, auto-mark cascade visible, one red X | The mechanic in one glance. You can see that placing a dog cleared its row, column and colour, which is the thing that makes the game feel good and is impossible to explain in a sentence. |
-| 2 | `02-good-dog.png` | Win sheet: dog, "Good dog!", paw rating, score, streak. **Recapture: the current file shows a Share button, and three paw slots where the rating now runs to five** | The reward. Also the only place the paw rating appears, so it doubles as "there is a score here and you can do better". |
-| 3 | `03-ten-by-ten.png` | Level 391, 10x10, eight dogs placed, score 15,268 | Depth. Screenshots 1 and 2 are a small friendly board; this says the game does not run out. |
-| 4 | `04-levels-and-daily.png` | Level pane over the board: daily card, level ladder with sizes and Treat rewards | Volume and the daily loop, in the same frame. Locked rows running past 400 do the "this list keeps going" job without a number, which is now the only place the listing makes that point at all. The Treat chips in the current file sit on levels the shipped schedule no longer pays, so this one needs recapturing too. |
-| 5 | `05-daily-board.png` | A fresh 7x7 daily, untouched | The palette, clean. This is the prettiest frame in the set and the one that sells the look. |
-| 6 | `06-shapes-on-colors.png` | 10x10 with the colourblind glyph set on | Shows the optional shape markers used alongside the colors. |
-| 7 | `07-achievements.png` | The badge shelves, a few earned. **Recapture: the current file predates the shelves and says 21** | Something to come back for. Weakest of the eight; drop it first if a stronger frame appears. |
-| 8 | `08-treats.png` | Treat explainer dialog with the dog | Shows the helper economy honestly, including that an ad is one way to get more. Optional. |
+Prepared for the captures: saved progress (level 57, level 420, a six-day streak, 17 earlier badges), the
+December 16 daily board, and the optional "Cross off squares for me" setting, which is off by
+default. Every placement, score, badge and win on screen came from the app. The save counts as a
+new install, so ads and the Pro price line do not appear.
 
-### Capture recipe
+## Visual audit, December 20, 2026
 
-The emulator is 1080x2424, which is 2.24:1. Play rejects screenshots whose long side is more than
-twice the short side, so the raws are cropped to 1080x2160 (exactly 2:1, inside the rule) with:
+This is the audit that led to the set above. Its live and pending status is out of date.
 
-```
-sips -c 2160 1080 --cropOffset 150 0 raw.png --out out.png
-```
+Read [Apple's asset guidance](https://developer.apple.com/app-store/asset-best-practices/) and checked the public US listing, App Store Connect API and the authenticated version page. This is an assessment; assets and metadata were not changed in App Store Connect.
 
-150 rows off the top removes the status bar and lands just above the header buttons; the remaining
-114 off the bottom removes the gesture bar and stops short of the booster pills. Re-check both edges
-if the layout moves.
+### What is actually published or submitted
 
-Frames were driven with `scripts/dev/drive.py` (`text`, `tap`, `shot`) against a debug build on
-`emulator-5554`.
+Live iOS 0.4.2 and submitted 0.4.4 use identical image files. Each has **four iPhone screenshots and four iPad screenshots**, rather than eight screenshots in one carousel. Both have no app previews. The submitted version's header/search wells are empty, and Asset Library shows zero assets. The legacy screenshots still exist in their version placements.
+
+| iPhone order | Existing caption | Assessment |
+|---|---|---|
+| 1 | Find the dogs | The only board image. Keep gameplay first, with a larger board and fewer small details competing for attention. |
+| 2 | Keep your streak | Explains returning before showing enough of the puzzle itself. Move this later or show the daily puzzle instead. |
+| 3 | Give it your best | The dog and paw rating show the reward, but another full non-board screen uses space that could show puzzle variety. |
+| 4 | Play with no ads | The Pro body has visibly broken line wrapping. Replace this asset; the description already explains the paid option. |
+
+The first iPad asset is the win poster, with an iPhone frame inside a larger yellow canvas. Replace the tablet set with actual iPad UI and lead with a board. Retain the existing dog icon; I would spend the next production effort on the screenshots.
+
+### Recommended production order
+
+1. **Recapture six screenshots from the shipping UI:** a partly solved board, one tutorial interaction, the daily puzzle, a larger 10x10 board, a win with the dog and paw rating, and the trophy shelves. This makes the first three explain playing, learning and returning. Give each frame one short caption and check it at search-result size.
+2. **Prepare static header/search artwork.** Use the existing dog artwork, board cells and app colors, with the dog and puzzle together inside Apple's marked art safe area. The yellow dog-head introduction is useful visual material here. Preview both placements and orientations before submission. Apple's [creative specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/creative-assets-specifications) allow a universal PNG for both placements, at 5244x2950 with a 1402x962 art safe area at x1921, y660. These placements are for iOS/iPadOS 27 and later.
+3. **Record one fresh, roughly 20-second app preview.** Show a readable move, the automatic cross-outs and a solve, then a brief daily/trophy glimpse. Use a board as the poster frame. Keep the demonstration understandable when muted; music is optional. Apple's [preview specification](https://developer.apple.com/help/app-store-connect/reference/app-information/app-preview-specifications) requires 15 to 30 seconds. Prepare tablet captures alongside the phone work.
+
+Keep the submitted 78-word description. For the next editable metadata update, replace **“Sudoku rules, zero numbers”** with **“Daily dog logic puzzles”**. Sodogku's colored-region and no-touch rules differ from Sudoku, so the current subtitle creates the wrong expectation. Review the keyword field alongside any subtitle change.
+
+I would defer In-App Events until there is a real limited-time event, and product-page experiments until there is enough traffic to learn from them. The immediate deliverables are a screenshot set and static creative, followed by the video.
+
+### App preview source requirement
+
+Apple's [guideline 2.3.4](https://developer.apple.com/app-store/review/guidelines/#accurate-metadata) requires app previews to use screen captures of the app itself. Claude can edit supplied footage and add explanatory overlays; a generated imitation is not an App Store preview capture. Original header/search artwork is separately permitted by 2.3.14. Device-specific previews should use the corresponding app experience. The reference packet includes actual iPhone recordings; native iPad footage is not included.
+
+### Submission timing
+
+Leave the 0.4.4 bug-fix review in place. Apple permits [standalone creative-asset review and publishing approved header/search assets to a live version](https://developer.apple.com/help/app-store-connect/manage-app-information/manage-your-app-store-assets), without another app version. Screenshot and app-preview replacements still require an editable version. Prepare those for the next suitable metadata submission.
+
+## 4. Google Play assets
+
+The current set is in [google-play](google-play): a 1024x500 feature graphic, six 1080x1920 phone
+screenshots and six 2560x1440 tablet screenshots. The tablet files fill both the 7-inch and 10-inch
+slots. Keep file order. The layered sources are in
+[art/source/google-play](../../art/source/google-play).
+
+Play Console scrambles files uploaded together. Upload them to the asset library, then select them
+in order and choose "Attach to listing".
+
+The older raw captures in `screenshots/android-phone` are out of date and should not be uploaded.
 
 ### What is missing
-
-- **No onboarding or tutorial frame.** Capturing one needs `drive.py launch --fresh`, which wipes
-  app data, and another agent was mid-session on the same emulator. Worth adding: a coach-mark
-  frame is a good #2 or #3 for a puzzle game because it says "this teaches you".
-- **iOS product-page screenshots are uploaded**, four of them, from the designed export frames
-  resized to 1284x2778 for the 6.5" slot. The claim that lived here, that iOS had never been run on
-  this machine, stopped being true well before that: Xcode builds and the simulator both work.
 
 - **The `sodogku_pro` review screenshot is a real capture, not an export frame**, and lives at
   `docs/store/screenshots/ios-review/sodogku-pro-iap.png`. 1206x2622 from an iPhone 17 Pro
@@ -158,8 +173,7 @@ purchase lives goes stale the moment an entry point moves. Re-check it against
 React-controlled. Setting `value` on the element makes the page look right and even enables Save,
 but the next render throws the text away and Save silently does nothing. Type real keystrokes.
 Uploads are the opposite: a file input persists as soon as it is set, with no Save at all.
-- **No feature graphic** (Play, 1024x500) and no App Store preview video. Both want the icon
-  artwork first.
+- **No Play promo video.** Optional. It needs a public or unlisted YouTube link.
 
 
 ## 5. Categorisation and the rest of the form

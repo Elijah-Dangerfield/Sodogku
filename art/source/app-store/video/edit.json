@@ -1,0 +1,189 @@
+{
+ "fps": 30,
+ "devices": {
+  "iphone": {
+   "size": [886, 1920],
+   "band": 208,
+   "scale_to": 886,
+   "crop_top": 113,
+   "frames": "frames/iphone"
+  },
+  "ipad": {
+   "size": [1200, 1600],
+   "band": 200,
+   "scale_to": 1200,
+   "crop_top": 34,
+   "frames": "frames/ipad"
+  }
+ },
+ "shots": [
+  {
+   "id": "01",
+   "name": "Hook",
+   "len": 105,
+   "band": "amber",
+   "caption": ["One dog per row,", "column and color"],
+   "take": "win",
+   "in": {
+    "iphone": 94,
+    "ipad": 87
+   },
+   "taps": {
+    "iphone": [
+     [15, 3, 5, 6],
+     [48, 2, 0, 6],
+     [78, 4, 2, 6]
+    ],
+    "ipad": [
+     [15, 3, 5, 6],
+     [45, 2, 0, 6],
+     [75, 4, 2, 6]
+    ]
+   }
+  },
+  {
+   "id": "02",
+   "name": "Tutorial",
+   "len": 90,
+   "band": "cream",
+   "caption": ["Learn one rule", "at a time"],
+   "take": "tutorial",
+   "in": {
+    "iphone": 17,
+    "ipad": 2
+   },
+   "button": {
+    "iphone": 40,
+    "ipad": 60
+   },
+   "taps": {
+    "iphone": [],
+    "ipad": []
+   }
+  },
+  {
+   "id": "03",
+   "name": "Double-tap",
+   "len": 90,
+   "band": "blue",
+   "caption": ["Double-tap", "to place a dog"],
+   "take": "daily",
+   "in": {
+    "iphone": 88,
+    "ipad": 98
+   },
+   "taps": {
+    "iphone": [
+     [30, 1, 5, 6]
+    ],
+    "ipad": [
+     [29, 1, 5, 6]
+    ]
+   }
+  },
+  {
+   "id": "04",
+   "name": "Daily puzzle",
+   "len": 75,
+   "band": "blue",
+   "caption": ["A new puzzle", "every day"],
+   "take": "daily",
+   "in": {
+    "iphone": 178,
+    "ipad": 188
+   },
+   "taps": {
+    "iphone": [
+     [30, 0, 0, 6]
+    ],
+    "ipad": [
+     [20, 0, 0, 6]
+    ]
+   }
+  },
+  {
+   "id": "05",
+   "name": "10x10",
+   "len": 90,
+   "band": "brown",
+   "caption": ["Work up to", "10x10"],
+   "take": "large",
+   "in": {
+    "iphone": 4,
+    "ipad": 23
+   },
+   "taps": {
+    "iphone": [
+     [15, 6, 8, 10],
+     [53, 8, 6, 10]
+    ],
+    "ipad": [
+     [15, 6, 8, 10],
+     [49, 8, 6, 10]
+    ]
+   }
+  },
+  {
+   "id": "06",
+   "name": "Win",
+   "len": 120,
+   "band": "amber",
+   "caption": ["Celebrate", "every win"],
+   "take": "win",
+   "in": {
+    "iphone": 235,
+    "ipad": 222
+   },
+   "taps": {
+    "iphone": [
+     [30, 5, 4, 6]
+    ],
+    "ipad": [
+     [30, 5, 4, 6]
+    ]
+   }
+  },
+  {
+   "id": "07",
+   "name": "Trophies",
+   "len": 75,
+   "band": "blue",
+   "caption": ["Fill your", "trophy shelves"],
+   "take": "win",
+   "in": {
+    "iphone": 565,
+    "ipad": 558
+   },
+   "taps": {
+    "iphone": [],
+    "ipad": []
+   }
+  },
+  {
+   "id": "08",
+   "name": "End card",
+   "len": 75,
+   "band": "end",
+   "caption": ["Sodogku", "Daily dog logic puzzles", "Free with ads. Optional one-time Pro purchase."],
+   "taps": {
+    "iphone": [],
+    "ipad": []
+   },
+   "live": {
+    "take": "win",
+    "iphone": {
+     "in": 64,
+     "panel": 1040,
+     "crop": 552,
+     "tap": [45, 3, 5, 6]
+    },
+    "ipad": {
+     "in": 60,
+     "panel": 812,
+     "crop": 236,
+     "tap": [42, 3, 5, 6]
+    }
+   }
+  }
+ ]
+}
