@@ -173,7 +173,7 @@ purchase lives goes stale the moment an entry point moves. Re-check it against
 React-controlled. Setting `value` on the element makes the page look right and even enables Save,
 but the next render throws the text away and Save silently does nothing. Type real keystrokes.
 Uploads are the opposite: a file input persists as soon as it is set, with no Save at all.
-- **No Play promo video.** Optional. It needs a public or unlisted YouTube link.
+- **Play promo video.** https://www.youtube.com/watch?v=adYofuq6GlI, unlisted on the Nightjar Labs channel. Keep it unlisted or public, with ads off. The thumbnail is in [google-play/video](google-play/video); the MP4 stays out of git.
 
 
 ## 5. Categorisation and the rest of the form
