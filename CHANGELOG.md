@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.5](https://github.com/Elijah-Dangerfield/Sodogku/compare/v0.4.4...v0.4.5) (2026-12-22)
+
+
+### Bug Fixes
+
+* **android:** use a current Fragment library ([d71563b](https://github.com/Elijah-Dangerfield/Sodogku/commit/d71563b765d15f3e7affb902e1df2aa9ffbbfd38))
+* **ui:** keep the tutorial card off the dog on large screens ([6943edc](https://github.com/Elijah-Dangerfield/Sodogku/commit/6943edcded0d7ee9fbd192f33d74f2e7d5ebe6a0))
+
 ## [0.4.4](https://github.com/Elijah-Dangerfield/Sodogku/compare/v0.4.3...v0.4.4) (2026-12-20)
 
 
